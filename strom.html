@@ -125,7 +125,7 @@ footer a{color:inherit}
   <div id="days" tabindex="0" aria-label="Tage, wischen zum Wechseln"></div>
 </section>
 
-<footer id="foot">Preise: Day-Ahead-Auktion DE-LU, Bundesnetzagentur | SMARD.de über <a href="https://energy-charts.info/">energy-charts.info</a> (Fraunhofer ISE), CC BY 4.0</footer>
+<footer id="foot">Preise: Day-Ahead-Auktion DE-LU, Bundesnetzagentur | SMARD.de über <a href="https://energy-charts.info/">energy-charts.info</a> (Fraunhofer ISE), CC BY 4.0. Bei Ausfall: EPEX-Spot-Preise über <a href="https://www.awattar.de/">aWATTar</a></footer>
 </div>
 
 <script>
@@ -273,7 +273,7 @@ function dayData(date) {
 }
 function dayHTML(date, today, now, scaleMax) {
   const d = dayData(date);
-  if (!d.q.length) return `<div class="empty">${date > today ? "Die Preise für morgen liegen noch nicht vor. Sie erscheinen meist am frühen Nachmittag." : "Für diesen Tag liegen keine Preise vor."}</div>`;
+  if (!d.q.length) return `<div class="empty">${date > today ? "Die Quelle hat die Preise für morgen noch nicht geliefert. Die Seite fragt stündlich nach." : "Für diesen Tag liegen keine Preise vor."}</div>`;
   let list = state.res === "q" ? d.q : d.h;
   const hidden = date === today && !state.past ? list.filter(s => s.end <= now).length : 0;
   if (hidden) list = list.filter(s => s.end > now);
@@ -311,7 +311,7 @@ function render() {
   $("resQ").setAttribute("aria-pressed", String(state.res === "q"));
   $("past").setAttribute("aria-pressed", String(state.past));
   renderDevices(); renderPrices();
-  if (current) setStatus("Stand " + new Date(current.t).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + " Uhr. Reiner Börsenpreis ohne Netzentgelte, Abgaben und Steuern.");
+  if (current) setStatus("Stand " + new Date(current.t).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + " Uhr. Reiner Börsenpreis ohne Netzentgelte, Abgaben und Steuern." + (current.raw.quelle ? " Ersatzquelle: " + current.raw.quelle + "." : ""));
 }
 function setStatus(msg, err) { const s = $("status"); s.textContent = msg; s.classList.toggle("err", !!err); }
 function activeIndex() { const m = $("days"); return Math.round(m.scrollLeft / Math.max(1, m.clientWidth)); }
