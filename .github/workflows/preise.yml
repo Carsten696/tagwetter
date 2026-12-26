@@ -12,15 +12,43 @@ jobs:
   holen:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - name: Preise von Energy-Charts laden
+      - name: Preise laden (Energy-Charts, bei Ausfall aWATTar)
         run: |
           START=$(TZ=Europe/Berlin date -d "3 days ago" +%F)
           END=$(TZ=Europe/Berlin date -d "tomorrow" +%F)
-          curl -fsS --retry 3 "https://api.energy-charts.info/price?bzn=DE-LU&start=${START}&end=${END}" -o neu.json
-          python3 -c "import json; d = json.load(open('neu.json')); assert len(d['price']) > 24"
-          mv neu.json preise.json
+
+          # 1. Energy-Charts: Viertelstundenpreise. Gilt nur, wenn die Daten bis jetzt reichen.
+          if curl -fsS --retry 2 --max-time 30 "https://api.energy-charts.info/price?bzn=DE-LU&start=${START}&end=${END}" -o neu.json \
+             && python3 -c "import json, time; d = json.load(open('neu.json')); assert len(d['price']) > 24 and d['unix_seconds'][-1] + 3600 > time.time()"
+          then
+            echo "Quelle: Energy-Charts"
+            mv neu.json preise.json
+            exit 0
+          fi
+
+          # 2. Ersatz: aWATTar liefert dieselben Börsenpreise als Stundenwerte.
+          echo "Energy-Charts liefert nichts Brauchbares, nehme aWATTar"
+          VON=$(TZ=Europe/Berlin date -d "${START} 00:00" +%s)
+          BIS=$(TZ=Europe/Berlin date -d "${END} 00:00 + 1 day" +%s)
+          curl -fsS --retry 2 --max-time 30 "https://api.awattar.de/v1/marketdata?start=${VON}000&end=${BIS}000" -o awattar.json
+          python3 - <<'PY'
+          import json, time
+          rows = sorted(json.load(open("awattar.json"))["data"], key=lambda r: r["start_timestamp"])
+          rows = [r for r in rows if isinstance(r.get("marketprice"), (int, float))]
+          assert len(rows) > 6 and rows[-1]["end_timestamp"] / 1000 > time.time(), "aWATTar-Daten reichen nicht bis jetzt"
+          out = {
+              "quelle": "aWATTar (Stundenwerte)",
+              "license_info": "EPEX Spot Day-Ahead ueber api.awattar.de",
+              "unix_seconds": [r["start_timestamp"] // 1000 for r in rows],
+              "price": [r["marketprice"] for r in rows],
+              "unit": "EUR / MWh",
+          }
+          json.dump(out, open("preise.json", "w"))
+          print("Quelle: aWATTar,", len(rows), "Stunden")
+          PY
+          rm -f neu.json awattar.json
 
       - name: Geänderte Preise ins Repository schreiben
         run: |
